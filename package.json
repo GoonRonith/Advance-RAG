@@ -9,7 +9,7 @@
   "keywords": [],
   "author": "",
   "license": "ISC",
-  "type": "commonjs",
+  "type": "module",
  "dependencies": {
     "@anthropic-ai/sdk": "^0.110.0",
     "@google/genai": "^2.10.0",

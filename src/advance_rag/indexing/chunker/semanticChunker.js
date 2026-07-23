@@ -83,6 +83,8 @@ function createChunk(subtitles) {
             end: subtitles[subtitles.length - 1].end,
             subtitleStart: subtitles[0],
             subtitleEnd: subtitles[subtitles.length - 1],
+            sourceFile: subtitles[0].sourceFile || null,
+            sourcePath: subtitles[0].sourcePath || null,
         },
     };
 }
