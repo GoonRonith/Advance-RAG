@@ -42,5 +42,3 @@ export async function indexingPipeline(rootDir = subtitleRoot) {
         console.error(error);
     }
 }
-
-indexingPipeline();

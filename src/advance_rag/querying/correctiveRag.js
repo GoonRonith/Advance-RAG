@@ -25,7 +25,7 @@ export async function getScoreBasedResponse(query, finalResponse) {
                 `;
     const response = await sendPromptToOpenAI(prompt, cRAGSystemPrompt)
 
-    console.log("Score based response:", response);
+    // console.log("Score based response:", response);
     const text = response;
     const scoreLine = text.split('\n').find(l => l.toUpperCase().startsWith('SCORE')) || 'SCORE: 0';
     const kwLine = text.split('\n').find(l => l.toUpperCase().startsWith('KEYWORDS')) || 'KEYWORDS:';

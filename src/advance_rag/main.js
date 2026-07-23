@@ -1,5 +1,4 @@
 
-import { reRankSystemPrompt } from "../utils/systemPromptForReRank.js";
 import { queryDecompose, queryRewriting, stepBackPrompting, HyDe } from "./querying/query_modification.js";
 import { rerank } from "./querying/reRanking.js";
 import { retrieve } from "./querying/similaritySearch.js";
@@ -11,8 +10,16 @@ function msToTimestamp(ms) {
     return new Date(ms).toISOString().substr(11, 8); // HH:MM:SS
 }
 
-async function main(userQuery) {
+function mergeUniqueDocs(existingDocs, newDocs) {
+    return Array.from(
+        new Map([
+            ...existingDocs,
+            ...newDocs
+        ].map((doc) => [doc.id, doc])).values()
+    );
+}
 
+async function gatherInitialDocs(userQuery) {
     const [
         rewrittenQuery,
         stepBackQuery,
@@ -28,6 +35,7 @@ async function main(userQuery) {
     const decomposedSearches = Array.isArray(decomposedQueries)
         ? decomposedQueries.map((query) => retrieve(query))
         : [];
+
     const searches = [
         retrieve(userQuery),
         retrieve(rewrittenQuery),
@@ -37,39 +45,48 @@ async function main(userQuery) {
     ];
 
     const retrievalResults = await Promise.all(searches);
+    return retrievalResults.flat();
+}
 
-    const docs = retrievalResults.flat();
+async function generateAnswer(userQuery, docs) {
     const uniqueDocs = Array.from(
         new Map(docs.map((doc) => [doc.id, doc])).values()
     );
 
-    // console.log(uniqueDocs);
-
-    const reRankResponse = await rerank(userQuery, uniqueDocs)
-    // console.log(reRankResponse);
-
+    const reRankResponse = await rerank(userQuery, uniqueDocs);
 
     const context = reRankResponse
         .filter((doc) => doc.relevance >= 6)
         .map(
             (doc, index) => `
-            ========== Chunk ${index + 1} ==========
-            Relevance: ${doc.relevance}/10
-            Timestamp: ${msToTimestamp(doc.metadata.start)} - ${msToTimestamp(doc.metadata.end)}
-            Transcript:
-            ${doc.pageContent}`).join("\n");
+            ========== Chunk ${index + 1} ==========\n            Relevance: ${doc.relevance}/10\n            Timestamp: ${msToTimestamp(doc.metadata.start)} - ${msToTimestamp(doc.metadata.end)}\n            Transcript:\n            ${doc.pageContent}`)
+        .join("\n");
 
-    const finalResponse = await sendPromptToOpenAI(context,systemPrompt+`${context}`)
-    console.log(finalResponse);
-    
-
-    const score = await getScoreBasedResponse(userQuery,finalResponse)
-    console.log(score);
-    
-            
-
-
-
+    return await sendPromptToOpenAI(context, `${systemPrompt}${context}`);
 }
 
-main('In the lecture when exactly the teacher was saying types of mobile apps and when discuss about the 3rd one?')
+export async function main(userQuery) {
+    let docs = await gatherInitialDocs(userQuery);
+    let attempts = 0;
+    let response;
+    let evaluation = { score: 0, keywords: "" };
+
+    while (attempts < 2) {
+        response = await generateAnswer(userQuery, docs);
+        evaluation = await getScoreBasedResponse(userQuery, response);
+
+        if (evaluation.score >= 8) {
+            break;
+        }
+
+        if (evaluation.keywords) {
+            const extraDocs = await retrieve(evaluation.keywords);
+            docs = mergeUniqueDocs(docs, extraDocs);
+        }
+
+        attempts++;
+    }
+
+    console.log("Final response:\n", response);
+    return response;
+}
